@@ -33,7 +33,7 @@ class TrainerConfigs:
         num_save_steps=2_500,
         include_step_in_checkpoint=True,
         dataset_test_per=0.0005,
-        num_steps_test=10_000,
+        num_steps_test=5_000,
         test_loss=True,
         enable_timing=True,
     )
