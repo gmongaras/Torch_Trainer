@@ -97,6 +97,24 @@ Note that all losses are automatically added together with their corresponding w
 
 
 
+### Model test loss
+
+The model test loss is reported every 5000 steps by default. If you want to test the model on the exact same test dataset it used during training, you can use the `src/test.py` script. For example, if I wanted to run the 25,000 model on the test dataset with 2 gpus (test dataset split among gpus), I could use the following command:
+
+```
+TTVenv/bin/torchrun \
+    --nnodes 1 \
+    --nproc_per_node 2 \
+    --rdzv_id $RANDOM \
+    --rdzv_backend c10d \
+    src/test.py \
+    --model_save_path "model_ckpts/Tfm/" \
+    --step "25000" \
+    --num_devices "2"
+```
+
+
+
 
 
 

@@ -186,3 +186,6 @@ def disable_methods(base):
     return decorator
 
 
+def get_wandb_proj_name():
+    return open("WANDB_PROJ_NAME", "r").read().strip()
+

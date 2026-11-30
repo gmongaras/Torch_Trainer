@@ -20,6 +20,7 @@ from src.utils import (
     init_distributed,
     get_model_num_params,
     find_highest_step,
+    get_wandb_proj_name,
 )
 from src.configs import (
     TrainerConfig,
@@ -35,7 +36,6 @@ from torch.distributed import ReduceOp
 from src.model.Timing import Timing
 
 
-WANDB_PROJECT = "Torch_Trainer"
 TORCH_CPU = torch.device("cpu")
 
 
@@ -250,20 +250,15 @@ class Trainer():
             dtype=torch.long,
             device=f"cuda:{self.local_rank}"
         )
-        
-        
-        
-        
-    def __call__(self):
-        self.train_model()
-        
-        
-        
-        
-        
-    def train_model(self):
-        # Load in dataset
-        dataset = BSSDataloader(
+
+        # Train dataset loader. Set as None till we start training
+        self.dataset = None
+
+
+
+    # Used to update the internal train dataset
+    def set_train_dataloader(self,):
+        self.dataset = BSSDataloader(
             dataset_name=self.dataset_type,
             local_bss=self.local_bss,
             max_seqlen=self.model_ref.max_seqlen,
@@ -276,14 +271,13 @@ class Trainer():
             world_size=self.world_size,
             is_training=True
         )
-        
-        # Train mode
-        self.model.train()
-        
-        # Initialize wandb run
+
+
+
+    def init_wandb(self,):
         if is_main_process():
             wandb.init(
-                project=WANDB_PROJECT,
+                project=get_wandb_proj_name(),
                 name=self.wandb_name,
                 notes=None,
                 # Resume training if checkpoint exists
@@ -298,6 +292,26 @@ class Trainer():
             
             # Save wandb run id
             self.wandb_id = wandb.run.id
+        
+        
+        
+        
+    def __call__(self):
+        self.train_model()
+        
+        
+        
+        
+        
+    def train_model(self):
+        # Load in dataset
+        self.set_train_dataloader()
+        
+        # Train mode
+        self.model.train()
+        
+        # Initialize wandb run
+        self.init_wandb()
     
         
         # Wandb metrics
@@ -337,7 +351,7 @@ class Trainer():
                 timing.start_span("grad acc step")
 
                 # Get next local batch
-                batch = dataset.sample_batch()
+                batch = self.dataset.sample_batch()
                 
                 # Metrics for this batch
                 metrics = Metrics(
@@ -533,91 +547,108 @@ class Trainer():
 
             # Testing the model
             if step % self.num_steps_test == 0 and step > 1 and self.test_loss:
-                with torch.no_grad():
-                    # Put model in eval mode
-                    self.model.eval()
-                    
-                    # Get test dataloader
-                    test_dataset = dataset.get_test_dataloader()
-
-                    # Average loss and ppl
-                    avg_test_loss = 0
-                    avg_test_ppl = 0
-                    total_batches = 0
-                    
-                    # Test metrics
-                    test_metrics = Metrics(
-                        "Test"
-                    )
-                    
-                    # Test timing
-                    test_timing = Timing(enabled=False)
-
-                    # Testing loop
-                    batch = test_dataset.sample_batch()
-                    pbar = tqdm(total=len(test_dataset.test_data_loader))
-                    while batch is not None:
-                        pbar.update(batch.n_seqs)
-                        # Get input and labels
-                        input_ids = batch.input_ids.to(self.model.device)
-                        labels = batch.labels.to(self.model.device)
-                        cu_seqlens = batch.cu_seqlens.to(self.model.device)
-                    
-                        # Losses for the fwd pass
-                        test_losses = Losses()
-
-                        with torch.autocast(device_type='cuda', dtype=torch.bfloat16) if self.use_amp else nullcontext():
-                            # Forward pass and get loss           
-                            self.model(
-                                inputs=input_ids, 
-                                cu_seqlens=cu_seqlens,
-                                return_loss=True,
-                                target=labels,
-                                metrics=test_metrics,
-                                timing=test_timing,
-                                losses=test_losses,
-                            )
-                            
-                            # Loss is just the main loss
-                            loss = test_losses.get("ntp")
-                            # test_losses.log(test_metrics, "Test")
-
-                        # Perplexity
-                        ppl = loss.exp().item()
-                        loss = loss.item()
-
-                        # Accumulate loss and ppl
-                        avg_test_loss += loss
-                        avg_test_ppl += ppl
-                        total_batches += 1
-                        
-                        # Sample next batch
-                        batch = test_dataset.sample_batch()
-                    pbar.close()
-
-                    # Get the averages
-                    avg_test_loss /= total_batches
-                    avg_test_ppl /= total_batches
-
-                    test_metrics.add_metrics(
-                        "Test",
-                        test_loss=Metric(avg_test_loss, ReduceOp.AVG),
-                        test_perplexity=Metric(avg_test_ppl, ReduceOp.AVG),
-                    )
-                        
-                    # Log metrics
-                    test_metrics.log_dist(step=step)
-
-                    del batch, input_ids, labels, cu_seqlens, loss, test_metrics
-
-                    # Put model in train mode
-                    self.model.train()
+                self.test_model(
+                    step=step,
+                    log_to_wandb=True
+                )
                     
                     
                     
             # Early stop
             if step == self.optim_config.num_steps_early_stop:
                 break
+
+
+
+
+    @torch.no_grad()
+    def test_model(
+            self, 
+            step: int, 
+            log_to_wandb: bool = True,
+        ) -> Metrics:
+        # Put model in eval mode
+        self.model.eval()
+        
+        # Get test dataloader
+        test_dataset = self.dataset.get_test_dataloader()
+
+        # Average loss and ppl
+        avg_test_loss = 0
+        avg_test_ppl = 0
+        total_batches = 0
+        
+        # Test metrics
+        test_metrics = Metrics(
+            "Test"
+        )
+        
+        # Test timing
+        test_timing = Timing(enabled=False)
+
+        # Testing loop
+        batch = test_dataset.sample_batch()
+        pbar = tqdm(total=len(test_dataset.test_data_loader))
+        while batch is not None:
+            pbar.update(batch.n_seqs)
+            # Get input and labels
+            input_ids = batch.input_ids.to(self.model.device)
+            labels = batch.labels.to(self.model.device)
+            cu_seqlens = batch.cu_seqlens.to(self.model.device)
+        
+            # Losses for the fwd pass
+            test_losses = Losses()
+
+            with torch.autocast(device_type='cuda', dtype=torch.bfloat16) if self.use_amp else nullcontext():
+                # Forward pass and get loss           
+                self.model(
+                    inputs=input_ids, 
+                    cu_seqlens=cu_seqlens,
+                    return_loss=True,
+                    target=labels,
+                    metrics=test_metrics,
+                    timing=test_timing,
+                    losses=test_losses,
+                )
+                
+                # Loss is just the main loss
+                loss = test_losses.get("ntp")
+
+            # Perplexity
+            ppl = loss.exp().item()
+            loss = loss.item()
+
+            # Accumulate loss and ppl
+            avg_test_loss += loss
+            avg_test_ppl += ppl
+            total_batches += 1
+            
+            # Sample next batch
+            batch = test_dataset.sample_batch()
+        pbar.close()
+
+        # Get the averages
+        avg_test_loss /= total_batches
+        avg_test_ppl /= total_batches
+
+        test_metrics.add_metrics(
+            "Test",
+            test_loss=Metric(avg_test_loss, ReduceOp.AVG),
+            test_perplexity=Metric(avg_test_ppl, ReduceOp.AVG),
+        )
+
+        dist.barrier()
+            
+        # Log metrics
+        if log_to_wandb:
+            test_metrics.log_dist(step=step)
+
+        del batch, input_ids, labels, cu_seqlens, loss
+
+        # Put model in train mode
+        self.model.train()
+
+        return test_metrics
 
            
             

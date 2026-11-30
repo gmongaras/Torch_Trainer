@@ -76,6 +76,24 @@
             // },
 
 
+
+            // Test model at 25_000 steps
+            // "program": "TTVenv/bin/torchrun",
+            // "args": [
+            //     "--nproc_per_node=2",
+            //     "--master-port", "29524",
+            //     "src/test.py",
+            //     "--model_save_path", "model_ckpts/Tfm/",
+            //     "--step", "25_000",
+            //     "--num_devices", "2",
+            //     "--log_to_wandb",
+            // ],
+            // "env": {
+            //     "CUDA_LAUNCH_BLOCKING": "1",
+            //     "CUDA_VISIBLE_DEVICES": "0,1",
+            // },
+
+
             "console": "integratedTerminal",
             "justMyCode": false
         }
