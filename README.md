@@ -113,6 +113,8 @@ TTVenv/bin/torchrun \
     --num_devices "2"
 ```
 
+If you want to the resulting test loss to log to wandb, you can also add the `--log_to_wandb` flag. Note that wandb will get upset if the logged step is less than the wandb model step so you might want to either change the wandb run id or change the step number manually.
+
 
 
 
