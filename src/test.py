@@ -17,7 +17,7 @@ import wandb
 @click.option("--model_save_path", required=True, type=str)
 @click.option("--step", required=True, type=int)
 @click.option("--num_devices", required=True, type=int,)
-@click.option("--log_to_wandb", required=False, is_flag=True, default=None, help="Add flag to log test loss metrics to wandb.")
+@click.option("--log_to_wandb", required=False, is_flag=True, help="Add flag to log test loss metrics to wandb.")
 def main(
         model_save_path: str,
         step: int,
@@ -51,11 +51,13 @@ def main(
         log_to_wandb=log_to_wandb
     )
 
-    for metric_name, metric_val in test_metrics.metrics.items():
+    for metric_name, metric in test_metrics.metrics.items():
+        metric_val = metric.metric
+        reduce_op = metric.reduce_op
         torch.distributed.reduce(
             metric_val.to(f"cuda:{trainer.rank}"),
             dst=0,
-            op=torch.distributed.ReduceOp.AVG
+            op=reduce_op
         )
         if trainer.rank == 0:
             print(f"{metric_name}: ", metric_val.item())
