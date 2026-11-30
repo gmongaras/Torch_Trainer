@@ -52,8 +52,12 @@ def main(
     )
 
     for metric_name, metric in test_metrics.metrics.items():
-        metric_val = metric.metric
-        reduce_op = metric.reduce_op
+        if log_to_wandb:
+            metric_val = metric
+            reduce_op = torch.distributed.ReduceOp.AVG
+        else:
+            metric_val = metric.metric
+            reduce_op = metric.reduce_op
         torch.distributed.reduce(
             metric_val.to(f"cuda:{trainer.rank}"),
             dst=0,
