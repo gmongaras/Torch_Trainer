@@ -236,7 +236,7 @@ class Trainer():
             (
                 0
                 if model_config.checkpoint_step is None
-                else model_config.num_tokens_trained
+                else model_config.num_tokens_trained_per_rank
             ),
             dtype=torch.long,
             device=f"cuda:{self.local_rank}"
@@ -245,7 +245,7 @@ class Trainer():
             (
                 0
                 if model_config.checkpoint_step is None
-                else model_config.num_sequences_trained
+                else model_config.num_sequences_trained_per_rank
             ),
             dtype=torch.long,
             device=f"cuda:{self.local_rank}"
@@ -687,8 +687,10 @@ class Trainer():
             num_seqs,
             op=ReduceOp.SUM
         )
-        self.model_config.num_tokens_trained = num_toks.item()
-        self.model_config.num_sequences_trained = num_seqs.item()
+        self.model_config.num_tokens_trained_per_rank = num_toks.item() // self.world_size
+        self.model_config.num_sequences_trained_per_rank = num_seqs.item() // self.world_size
+        self.model_config.num_tokens_trained_total = num_toks.item()
+        self.model_config.num_sequences_trained_total = num_seqs.item()
         
         # Update the wandb id
         self.trainer_config.wandb_id = self.wandb_id

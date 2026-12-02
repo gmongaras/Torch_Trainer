@@ -101,10 +101,15 @@ class ModelConfig(StrictDataClassJSONMixin):
     # Used by the trainer when saving models
     checkpoint_step: Optional[int] = None
     # Used by the trainer to know how many
-    # sequences and tokens this cp has been
-    # trained for
-    num_tokens_trained: Optional[int] = None
-    num_sequences_trained: Optional[int] = None
+    #   sequences and tokens this cp has been
+    #   trained for
+    # _per_rank is for checkpointing to restart from the
+    #   proper state.
+    # _total is metadata for the checkpoint
+    num_tokens_trained_per_rank: Optional[int] = None
+    num_sequences_trained_per_rank: Optional[int] = None
+    num_tokens_trained_total: int = 0
+    num_sequences_trained_total: int = 0
     
     
 # Params related to optimizing a model
