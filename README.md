@@ -319,3 +319,26 @@ The layer interface can be found in `src/model/layers/Layer.py`. All layers inhe
 - `inf_cfg` - Object used for inference as described in [Checkpoint Inference](#checkpoint-inference).
 
 To count the number of parameters in a model, each layer reports the number of params in said layer via `num_params` and the number of active params with `num_active`. The latter being useful for layers like MoE.
+
+
+To add a new layer type and register it so it is resolved correctly, do the following:
+1. Create the layer config in `src.configs.py` with a different `layer_type`.
+2. Update the `ModelConfig` if adding a new layer or `TransformerLayerConfig` if adding a new attention or feed forward layer type by adding the new layer config under `Annotated[...]`. Adding the config here allows the JSON loader to know how to deal with the config you just added. For example, if I added a new attention type called `NewAttentionConfig`, I would update the `TransformerLayerConfig` such that the attention config looks like the following:
+    ```
+    attn_config: Annotated[
+        AttentionConfig | NewAttentionConfig,
+        Discriminator(
+            field="layer_type",
+            include_supertypes=True,
+        ),
+    ]
+    ```
+3. Create a new layer in `src/model/layers/...` with functionality for whatever you want the layer to do. The `layer_config` type should be annotated with the type created in step 1.
+4. Add layer allocation based on the passed config. For example, for the `NewAttentionConfig` I just added, I would add the new layer type to the `attn_config_map`, which maps the config created in step 1 to the new layer created in step 3:
+    ```
+    attn_config_map = {
+        AttentionConfig: Attention,
+        NewAttentionConfig: NewAttention,
+    }
+    ```
+5. Use the new layer type in a new experiment in `src/exp_configs.py`.

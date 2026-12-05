@@ -20,6 +20,17 @@ from src.configs import InfConfig
 
 
 
+attn_config_map = {
+    AttentionConfig: Attention,
+}
+
+ff_config_map = {
+    FFConfig: FeedForward,
+}
+
+
+
+
 class TransformerLayer(nn.Module):
     def __init__(
             self,
@@ -40,12 +51,12 @@ class TransformerLayer(nn.Module):
         self.layer_num = layer_num
         
         # Attention and ff layers
-        self.attention = Attention(
+        self.attention = attn_config_map[type(self.attn_config)](
             self.model_config,
             self.attn_config,
             self.layer_num,
         )
-        self.feedforward = FeedForward(
+        self.feedforward = ff_config_map[type(self.ff_config)](
             self.model_config,
             self.ff_config,
             self.layer_num,
