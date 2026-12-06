@@ -44,7 +44,7 @@ class AttentionConfig(StrictDataClassJSONMixin):
     v_head_dim: int
     num_heads_q: int
     num_heads_kv: int
-    do_qk_norm: bool = False
+    do_qk_norm: bool = True
     use_rope: bool = True
     is_causal: bool = True
     checkpoint: bool = True
