@@ -194,3 +194,7 @@ class InfConfig:
     update_cache: list[bool]
     # Reset the KV cache?
     reset_cache: bool
+    # Use the KV cache?
+    # False to skip any KV cache related operations and
+    # hide the KV cache, like we do during trianing.
+    use_cache: bool = True

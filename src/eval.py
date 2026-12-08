@@ -141,11 +141,13 @@ registered_evals = {
 @click.option("--eval_names", required=True, type=str, help="Comma seperated list of eval names to run")
 @click.option("--step", required=False, type=int, default=None, help="Step to load in. Defaults to the highest checkpoint step in the given `model_save_path`.")
 @click.option("--device", required=False, type=str, default="cuda:0", help="device to load model. Defaults to cuda:0")
+@click.option("--use_naive_inf", required=False, is_flag=True, help="Pass flag to use naive prefill inference (no KV cache operations at all). Useful for models with a KV cache you don't feel like implementing.")
 def main(
         model_save_path: str,
         eval_names: str,
         step: Optional[int],
         device: Optional[str],
+        use_naive_inf: bool,
     ):
     # Get eval names. Ensure they all exist
     eval_names = eval_names.strip()
@@ -242,7 +244,8 @@ def main(
                 # We want to cache KVs
                 update_cache=[True]*B,
                 # Reset cache from previous fwd pass
-                reset_cache=True
+                reset_cache=True,
+                use_cache=not use_naive_inf,
             )
             
             # Decode loop
@@ -316,14 +319,26 @@ def main(
                         or ends[b] == max_length
                     )
 
-                # Now doing decode and want to keep
+                # We are now doing decode and want to keep
                 # the cache
-                inf_cfg = InfConfig(
-                    inf_mode=InfMode.DECODE,
-                    # Don't update the KV cache for done sequences
-                    update_cache=[not d for d in done],
-                    reset_cache=False
-                )
+                if not use_naive_inf:
+                    inf_cfg = InfConfig(
+                        inf_mode=InfMode.DECODE,
+                        # Don't update the KV cache for done sequences
+                        update_cache=[not d for d in done],
+                        reset_cache=False,
+                        use_cache=True
+                    )
+                # Naive cache update does not use decode mode
+                # and does not use the KV cache at all
+                else:
+                    inf_cfg = InfConfig(
+                        inf_mode=InfMode.PREFILL,
+                        # Don't update the KV cache for done sequences
+                        update_cache=[not d for d in done],
+                        reset_cache=False,
+                        use_cache=False
+                    )
                 
             
             return outputs

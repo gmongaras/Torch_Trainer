@@ -193,7 +193,7 @@ class Attention(Layer):
         ):
         # If the inf config is None, don't do anything
         # with the kv cache
-        if inf_cfg is None:
+        if inf_cfg is None or not inf_cfg.use_cache:
             return k, v
         
         # Reset cache
