@@ -1,7 +1,6 @@
 import os
-cache_path = "./cache"
-os.environ["HF_HOME"] = cache_path
-os.environ["HF_HUB_CACHE"] = cache_path
+from src.init_hf_path import init_hf_path
+cache_path = init_hf_path()
 
 import random
 import datasets
