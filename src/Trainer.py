@@ -572,10 +572,17 @@ class Trainer():
         # Get test dataloader
         test_dataset = self.dataset.get_test_dataloader()
 
-        # Average loss and ppl
-        avg_test_loss = 0
-        avg_test_ppl = 0
-        total_batches = 0
+        # Total loss and ppl
+        total_test_loss = torch.tensor(
+            0.0, 
+            dtype=torch.float64,
+            device=f"cuda:{self.local_rank}"
+        )
+        total_tokens = torch.tensor(
+            0.0, 
+            dtype=torch.long,
+            device=f"cuda:{self.local_rank}"
+        )
         
         # Test metrics
         test_metrics = Metrics(
@@ -611,29 +618,38 @@ class Trainer():
                 )
                 
                 # Loss is just the main loss
-                loss = test_losses.get("ntp")
-
-            # Perplexity
-            ppl = loss.exp().item()
-            loss = loss.item()
+                num_toks = (labels != -100).sum()
+                loss = test_losses.get("ntp") * num_toks
 
             # Accumulate loss and ppl
-            avg_test_loss += loss
-            avg_test_ppl += ppl
-            total_batches += 1
+            total_test_loss += loss.item()
+            total_tokens += num_toks
             
             # Sample next batch
             batch = test_dataset.sample_batch()
         pbar.close()
 
-        # Get the averages
-        avg_test_loss /= total_batches
-        avg_test_ppl /= total_batches
+        # Number of tokens across all ranks
+        dist.all_reduce(
+            total_tokens,
+            op=ReduceOp.SUM
+        )
 
+        # Compute final test loss
+        dist.all_reduce(
+            total_test_loss,
+            op=ReduceOp.SUM
+        )
+
+        # Compute average test loss and PPL
+        avg_test_loss = total_test_loss / total_tokens
+        avg_test_ppl = avg_test_loss.exp()
+
+        # Log loss
         test_metrics.add_metrics(
             "Test",
-            test_loss=Metric(avg_test_loss, ReduceOp.AVG),
-            test_perplexity=Metric(avg_test_ppl, ReduceOp.AVG),
+            test_loss=Metric(avg_test_loss, reduce_op=None),
+            test_perplexity=Metric(avg_test_ppl, reduce_op=None),
         )
 
         dist.barrier()
