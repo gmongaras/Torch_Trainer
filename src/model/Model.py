@@ -259,7 +259,7 @@ class Model(nn.Module):
             ))
             timing.end_span("ce")
             timing.end_span("unemb")
-            return
+            return losses.get_final_loss()
         
         # If decoding, just decode the last token
         timing.start_span("unemb")

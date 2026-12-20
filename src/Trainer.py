@@ -384,7 +384,7 @@ class Trainer():
                     
                     # Forward pass without constructing the
                     # unembed output.
-                    self.model(
+                    loss = self.model(
                         inputs=input_ids, 
                         cu_seqlens=cu_seqlens,
                         return_loss=True,
@@ -396,7 +396,6 @@ class Trainer():
                     )
                     
                     # Get combined loss
-                    loss = losses.get_final_loss()
                     losses.log(metrics, "Losses")
                     
                     # Rarely this loss will become nan. It's really annoying to debug and seems to be due
